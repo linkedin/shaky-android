@@ -168,11 +168,17 @@ final class Utils {
         return new Rect(location[0], location[1], location[0] + view.getWidth(), location[1] + view.getHeight());
     }
 
-    @NonNull
+    @Nullable
     private static Bitmap drawToBitmap(@NonNull View view) {
-        Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.RGB_565);
-        view.draw(new Canvas(bitmap));
-        return bitmap;
+        try {
+            Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.RGB_565);
+            view.draw(new Canvas(bitmap));
+            return bitmap;
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            // Software canvases can't draw hardware bitmaps.
+            Log.w(TAG, "Failed to draw the view to a bitmap", e);
+            return null;
+        }
     }
 
     /**

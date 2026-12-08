@@ -433,7 +433,7 @@ public class Shaky implements ShakeDetector.Listener {
         }
         // This can run after the activity was detached, so read the field only once.
         final Activity currentActivity = activity;
-        if (currentActivity == null || currentActivity.isFinishing()) {
+        if (currentActivity == null) {
             Log.e(TAG, "Screenshot capture failed, no activity to capture");
             Bitmap noScreenshot = null;
             task.execute(noScreenshot);
