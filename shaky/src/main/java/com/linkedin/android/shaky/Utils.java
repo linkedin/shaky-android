@@ -107,28 +107,77 @@ final class Utils {
     }
 
     /**
-     * Saves the view as a Bitmap screenshot.
+     * Saves the view as a Bitmap screenshot. Returns null if the view has no size.
+     *
+     * On API 26+ the bitmap is filled asynchronously by PixelCopy, so it may be blank when returned. Use
+     * {@link #captureAsync} when the finished bitmap is needed.
      */
     @Nullable
     static Bitmap capture(View view, Window window) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (view.getWidth() == 0 || view.getHeight() == 0) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && window != null) {
             Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
-            int[] location = new int[2];
-            view.getLocationInWindow(location);
-            PixelCopy.request(window,
-                    new Rect(location[0], location[1], location[0] + view.getWidth(), location[1] + view.getHeight()),
-                    bitmap, copyResult -> {},
-                    new Handler(Looper.getMainLooper()));
-            return bitmap;
-        } else {
-            if (view.getWidth() == 0 || view.getHeight() == 0) {
-                return null;
+            try {
+                PixelCopy.request(window, getBounds(view), bitmap, copyResult -> {},
+                        new Handler(Looper.getMainLooper()));
+                return bitmap;
+            } catch (IllegalArgumentException e) {
+                // The window has no surface to copy from, e.g. it is going away or has not been shown yet.
+                Log.w(TAG, "PixelCopy rejected the window, drawing the view instead", e);
             }
+        }
+        return drawToBitmap(view);
+    }
 
+    /**
+     * Saves the view as a Bitmap screenshot and reports it once the copy has finished, on the main thread. Reports
+     * null if the view has no size. If PixelCopy is unavailable or fails, the view is drawn to a canvas instead.
+     */
+    static void captureAsync(@NonNull View view, @Nullable Window window,
+                             @NonNull MultiWindowScreenshotCapture.CaptureCallback callback) {
+        if (view.getWidth() == 0 || view.getHeight() == 0) {
+            callback.onCaptureComplete(null);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && window != null) {
+            Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            try {
+                PixelCopy.request(window, getBounds(view), bitmap, copyResult -> {
+                    if (copyResult == PixelCopy.SUCCESS) {
+                        callback.onCaptureComplete(bitmap);
+                    } else {
+                        Log.w(TAG, "PixelCopy failed with result " + copyResult + ", drawing the view instead");
+                        callback.onCaptureComplete(drawToBitmap(view));
+                    }
+                }, new Handler(Looper.getMainLooper()));
+                return;
+            } catch (IllegalArgumentException e) {
+                // The window has no surface to copy from, e.g. it is going away or has not been shown yet.
+                Log.w(TAG, "PixelCopy rejected the window, drawing the view instead", e);
+            }
+        }
+        callback.onCaptureComplete(drawToBitmap(view));
+    }
+
+    @NonNull
+    private static Rect getBounds(@NonNull View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        return new Rect(location[0], location[1], location[0] + view.getWidth(), location[1] + view.getHeight());
+    }
+
+    @Nullable
+    private static Bitmap drawToBitmap(@NonNull View view) {
+        try {
             Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.RGB_565);
-            Canvas canvas = new Canvas(bitmap);
-            view.draw(canvas);
+            view.draw(new Canvas(bitmap));
             return bitmap;
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            // Software canvases can't draw hardware bitmaps.
+            Log.w(TAG, "Failed to draw the view to a bitmap", e);
+            return null;
         }
     }
 

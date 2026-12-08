@@ -29,6 +29,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -426,13 +427,26 @@ public class Shaky implements ShakeDetector.Listener {
      * Attempts to capture at least the main window via {@link Utils#capture}.
      */
     private void captureWithCanvas() {
-        View view = activity.getWindow().getDecorView().getRootView();
-        Bitmap bitmap = Utils.capture(view, activity.getWindow());
-        if (bitmap == null) {
-            Log.e(TAG, "Screenshot capture failed");
+        final CollectDataTask task = collectDataTask;
+        if (task == null) {
+            return;
         }
-        // Execute task regardless - user can still submit feedback without screenshot
-        collectDataTask.execute(bitmap);
+        // This can run after the activity was detached, so read the field only once.
+        final Activity currentActivity = activity;
+        if (currentActivity == null) {
+            Log.e(TAG, "Screenshot capture failed, no activity to capture");
+            Bitmap noScreenshot = null;
+            task.execute(noScreenshot);
+            return;
+        }
+        Window window = currentActivity.getWindow();
+        Utils.captureAsync(window.getDecorView().getRootView(), window, (Bitmap bitmap) -> {
+            if (bitmap == null) {
+                Log.e(TAG, "Screenshot capture failed");
+            }
+            // Execute task regardless - user can still submit feedback without screenshot
+            task.execute(bitmap);
+        });
     }
 
     private void dismissCollectFeedbackDialogIfNecessary() {
