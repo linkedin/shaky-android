@@ -1,4 +1,7 @@
 # Change Log
+## Version 4.0.5
+- Fix crashes when taking a screenshot of a window with no size or no surface, or after the activity was detached
+- Wait for the fallback screenshot copy to finish before using it
 ## Version 4.0.4
 - Add `ShakeDelegate.shouldHandleShake()` to let apps customize the per-shake behavior, e.g. ignore a detected shake
 ## Version 4.0.3

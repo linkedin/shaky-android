@@ -184,26 +184,28 @@ final class MultiWindowScreenshotCapture {
         // Try to get the Surface from ViewRoot for per-window capture
         Surface surface = getSurfaceFromViewRoot(viewRootData._viewRoot);
 
-        if (surface != null && surface.isValid()) {
-            // Use Surface directly - captures specific window (activity/dialog/bottom sheet)
-            PixelCopy.request(surface, bitmap, copyResult -> {
-                if (copyResult == PixelCopy.SUCCESS) {
-                    callback.onCaptureComplete(bitmap);
-                } else {
-                    Log.e(TAG, "PixelCopy from Surface failed with result: " + copyResult);
-                    callback.onCaptureComplete(null);
-                }
-            }, new Handler(Looper.getMainLooper()));
-        } else {
-            // Fallback to Window
-            PixelCopy.request(window, bitmap, copyResult -> {
-                if (copyResult == PixelCopy.SUCCESS) {
-                    callback.onCaptureComplete(bitmap);
-                } else {
-                    Log.e(TAG, "PixelCopy from Window failed with result: " + copyResult);
-                    callback.onCaptureComplete(null);
-                }
-            }, new Handler(Looper.getMainLooper()));
+        PixelCopy.OnPixelCopyFinishedListener listener = copyResult -> {
+            if (copyResult == PixelCopy.SUCCESS) {
+                callback.onCaptureComplete(bitmap);
+            } else {
+                Log.e(TAG, "PixelCopy failed with result: " + copyResult);
+                callback.onCaptureComplete(null);
+            }
+        };
+        Handler handler = new Handler(Looper.getMainLooper());
+
+        try {
+            if (surface != null && surface.isValid()) {
+                // Use Surface directly - captures specific window (activity/dialog/bottom sheet)
+                PixelCopy.request(surface, bitmap, listener, handler);
+            } else {
+                // Fallback to Window
+                PixelCopy.request(window, bitmap, listener, handler);
+            }
+        } catch (IllegalArgumentException e) {
+            // The window has no surface to copy from, e.g. it is going away or has not been shown yet.
+            Log.e(TAG, "PixelCopy rejected the window", e);
+            callback.onCaptureComplete(null);
         }
     }
 
